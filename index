@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Schermvullende Timer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@700&display=swap');
+        
+        body {
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        input[type=number]::-webkit-inner-spin-button, 
+        input[type=number]::-webkit-outer-spin-button { 
+            -webkit-appearance: none; 
+            margin: 0; 
+        }
+        input[type=number] {
+            -moz-appearance: textfield;
+        }
+
+        .blink-bg {
+            animation: blinker 1s linear infinite;
+        }
+
+        @keyframes blinker {
+            50% { background-color: #7f1d1d; }
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white h-screen w-screen flex flex-col items-center justify-center overflow-hidden transition-colors duration-300" id="mainBody">
+
+    <!-- SETUP SCHERM -->
+    <div id="setupScreen" class="flex flex-col items-center space-y-8 w-full max-w-md px-4">
+        <h1 class="text-3xl md:text-4xl font-bold text-gray-400 mb-4">Countdown Timer</h1>
+        
+        <div class="w-full">
+            <label for="minutesInput" class="block text-sm font-medium text-gray-400 mb-2 text-center">Aantal minuten</label>
+            <input type="number" id="minutesInput" placeholder="0" min="1" 
+                class="w-full text-center bg-gray-800 border-2 border-gray-700 text-white text-5xl md:text-7xl rounded-xl focus:outline-none focus:border-blue-500 py-6 transition-all placeholder-gray-600"
+                onkeypress="handleEnter(event)">
+        </div>
+
+        <button onclick="startFirstTimer()" 
+            class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-4 px-8 rounded-xl text-xl md:text-2xl transition-transform transform active:scale-95 shadow-lg">
+            START
+        </button>
+    </div>
+
+    <!-- TIMER SCHERM -->
+    <div id="timerScreen" class="hidden flex-col items-center justify-center w-full h-full relative">
+        
+        <!-- Tijd Display -->
+        <div id="timeDisplay" class="text-[18vw] leading-none font-bold tabular-nums select-none text-blue-400 drop-shadow-2xl">
+            00:00
+        </div>
+
+        <!-- Progress Bar -->
+        <div class="w-3/4 max-w-4xl h-2 bg-gray-800 rounded-full mt-8 overflow-hidden">
+            <div id="progressBar" class="h-full bg-blue-500 transition-all duration-1000 ease-linear" style="width: 100%"></div>
+        </div>
+
+        <!-- Controls -->
+        <div id="controlsContainer" class="flex space-x-6 mt-12 opacity-80 hover:opacity-100 transition-opacity">
+            <button id="pauseBtn" onclick="togglePause()" 
+                class="bg-gray-800 hover:bg-gray-700 text-white border border-gray-600 font-bold py-3 px-8 rounded-lg text-lg transition-colors min-w-[120px]">
+                Pauze
+            </button>
+            <button id="stopBtn" onclick="returnToSetup()" 
+                class="bg-red-900/50 hover:bg-red-800 text-red-200 border border-red-800 font-bold py-3 px-8 rounded-lg text-lg transition-colors">
+                Stop
+            </button>
+        </div>
+
+        <!-- Fullscreen toggle -->
+        <button onclick="toggleFullScreen()" class="absolute top-6 right-6 text-gray-500 hover:text-white transition-colors p-2 z-50" title="Volledig scherm">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 4l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+            </svg>
+        </button>
+    </div>
+
+    <script>
+        let countdown;
+        let totalTimeSeconds;
+        let currentTimeSeconds;
+        let isPaused = false;
+        let isRunning = false;
+        let isFinished = false; // Nieuwe status om te checken of we klaar zijn
+        
+        const setupScreen = document.getElementById('setupScreen');
+        const timerScreen = document.getElementById('timerScreen');
+        const timeDisplay = document.getElementById('timeDisplay');
+        const minutesInput = document.getElementById('minutesInput');
+        const pauseBtn = document.getElementById('pauseBtn');
+        const stopBtn = document.getElementById('stopBtn');
+        const progressBar = document.getElementById('progressBar');
+        const mainBody = document.getElementById('mainBody');
+
+        function handleEnter(e) {
+            if(e.key === 'Enter') startFirstTimer();
+        }
+
+        // Eerste keer starten vanaf setup scherm
+        function startFirstTimer() {
+            const minutes = parseInt(minutesInput.value);
+            
+            if (isNaN(minutes) || minutes <= 0) {
+                minutesInput.classList.add('border-red-500');
+                setTimeout(() => minutesInput.classList.remove('border-red-500'), 500);
+                return;
+            }
+
+            totalTimeSeconds = minutes * 60;
+            
+            // Wissel schermen
+            setupScreen.classList.add('hidden');
+            timerScreen.classList.remove('hidden');
+            timerScreen.classList.add('flex');
+
+            startLoop();
+        }
+
+        // De daadwerkelijke timer logica
+        function startLoop() {
+            currentTimeSeconds = totalTimeSeconds;
+            isRunning = true;
+            isPaused = false;
+            isFinished = false;
+            
+            // Reset UI naar "run" modus
+            mainBody.classList.remove('blink-bg', 'bg-red-900');
+            mainBody.classList.add('bg-gray-900');
+            
+            pauseBtn.classList.remove('hidden');
+            pauseBtn.textContent = "Pauze";
+            pauseBtn.className = "bg-gray-800 hover:bg-gray-700 text-white border border-gray-600 font-bold py-3 px-8 rounded-lg text-lg transition-colors min-w-[120px]";
+
+            stopBtn.textContent = "Stop";
+            stopBtn.className = "bg-red-900/50 hover:bg-red-800 text-red-200 border border-red-800 font-bold py-3 px-8 rounded-lg text-lg transition-colors";
+            stopBtn.onclick = returnToSetup; // Koppel terug aan 'naar menu'
+
+            // Verwijder eventuele 'klik om te herstarten' listeners
+            document.removeEventListener('click', restartHandler);
+            document.removeEventListener('keydown', restartHandler);
+
+            updateDisplay();
+
+            clearInterval(countdown);
+            countdown = setInterval(() => {
+                if (!isPaused) {
+                    currentTimeSeconds--;
+                    updateDisplay();
+
+                    if (currentTimeSeconds <= 0) {
+                        timerFinished();
+                    }
+                }
+            }, 1000);
+        }
+
+        function updateDisplay() {
+            const m = Math.floor(currentTimeSeconds / 60);
+            const s = currentTimeSeconds % 60;
+            const displayM = m < 10 ? '0' + m : m;
+            const displayS = s < 10 ? '0' + s : s;
+            
+            timeDisplay.textContent = `${displayM}:${displayS}`;
+
+            const percentage = (currentTimeSeconds / totalTimeSeconds) * 100;
+            progressBar.style.width = `${percentage}%`;
+
+            if (percentage < 10 && percentage > 0) {
+                progressBar.classList.remove('bg-blue-500');
+                progressBar.classList.add('bg-red-500');
+                timeDisplay.classList.remove('text-blue-400');
+                timeDisplay.classList.add('text-red-400');
+            } else {
+                progressBar.classList.add('bg-blue-500');
+                progressBar.classList.remove('bg-red-500');
+                timeDisplay.classList.add('text-blue-400');
+                timeDisplay.classList.remove('text-red-400');
+            }
+        }
+
+        function togglePause() {
+            isPaused = !isPaused;
+            if (isPaused) {
+                pauseBtn.textContent = "Hervatten";
+                pauseBtn.classList.replace('bg-gray-800', 'bg-green-600');
+                pauseBtn.classList.replace('border-gray-600', 'border-green-600');
+                timeDisplay.classList.add('opacity-50');
+            } else {
+                pauseBtn.textContent = "Pauze";
+                pauseBtn.classList.replace('bg-green-600', 'bg-gray-800');
+                pauseBtn.classList.replace('border-green-600', 'border-gray-600');
+                timeDisplay.classList.remove('opacity-50');
+            }
+        }
+
+        function timerFinished() {
+            clearInterval(countdown);
+            isRunning = false;
+            isFinished = true;
+            timeDisplay.textContent = "00:00";
+            progressBar.style.width = "0%";
+            
+            // Alarm visueel
+            mainBody.classList.remove('bg-gray-900');
+            mainBody.classList.add('bg-red-900', 'blink-bg');
+
+            // UI aanpassen voor herstart
+            pauseBtn.classList.add('hidden'); 
+            
+            stopBtn.textContent = "Opnieuw Starten";
+            stopBtn.className = "bg-white text-red-900 hover:bg-gray-200 font-bold py-4 px-12 rounded-xl text-2xl shadow-2xl transform transition-transform scale-110";
+            stopBtn.onclick = startLoop; // Koppel direct aan de herstart functie
+
+            // Activeer 'klik ergens om te herstarten' na korte vertraging
+            setTimeout(() => {
+                document.addEventListener('click', restartHandler);
+                document.addEventListener('keydown', restartHandler);
+            }, 500);
+            
+            playBeep();
+        }
+
+        function restartHandler(e) {
+            // Start direct de volgende ronde met dezelfde tijd
+            startLoop();
+        }
+
+        // Terug naar het setup scherm (alleen handmatig via Stop knop tijdens run)
+        function returnToSetup(e) {
+            if(e) e.stopPropagation(); // Voorkom dat dit als een 'klik ergens' wordt gezien
+            
+            clearInterval(countdown);
+            isRunning = false;
+            isPaused = false;
+            
+            timerScreen.classList.add('hidden');
+            timerScreen.classList.remove('flex');
+            setupScreen.classList.remove('hidden');
+            
+            mainBody.classList.remove('blink-bg', 'bg-red-900');
+            mainBody.classList.add('bg-gray-900');
+            
+            timeDisplay.classList.remove('opacity-50', 'text-red-400');
+            timeDisplay.classList.add('text-blue-400');
+            
+            minutesInput.focus();
+            minutesInput.select();
+        }
+
+        function toggleFullScreen() {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(e => console.log(e));
+            } else {
+                if (document.exitFullscreen) document.exitFullscreen();
+            }
+        }
+
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playBeep() {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            
+            const playTone = (delay) => {
+                setTimeout(() => {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(440, audioCtx.currentTime);
+                    gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.5);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start();
+                    osc.stop(audioCtx.currentTime + 0.5);
+                }, delay);
+            };
+
+            playTone(0);
+            playTone(600);
+            playTone(1200);
+        }
+    </script>
+</body>
+</html> 
