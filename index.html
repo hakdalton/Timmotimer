@@ -103,6 +103,7 @@
 
     <script>
         let countdown;
+        let restartTimeout; // Timeout voor de auto-loop
         let totalTimeSeconds;
         let currentTimeSeconds;
         let isPaused = false;
@@ -159,9 +160,9 @@
 
             stopBtn.textContent = "Stop";
             stopBtn.className = "bg-red-900/50 hover:bg-red-800 text-red-200 border border-red-800 font-bold py-3 px-8 rounded-lg text-lg transition-colors";
-            stopBtn.onclick = returnToSetup; // Koppel terug aan 'naar menu'
+            stopBtn.onclick = returnToSetup; 
 
-            // Verwijder eventuele 'klik om te herstarten' listeners
+            // Verwijder eventuele 'klik om te herstarten' listeners (voor de zekerheid)
             document.removeEventListener('click', restartHandler);
             document.removeEventListener('keydown', restartHandler);
 
@@ -230,20 +231,20 @@
             mainBody.classList.remove('bg-gray-900');
             mainBody.classList.add('bg-red-900', 'blink-bg');
 
-            // UI aanpassen voor herstart
+            // Pauze knop verbergen tijdens alarm
             pauseBtn.classList.add('hidden'); 
             
-            stopBtn.textContent = "Opnieuw Starten";
-            stopBtn.className = "bg-white text-red-900 hover:bg-gray-200 font-bold py-4 px-12 rounded-xl text-2xl shadow-2xl transform transition-transform scale-110";
-            stopBtn.onclick = startLoop; // Koppel direct aan de herstart functie
-
-            // Activeer 'klik ergens om te herstarten' na korte vertraging
-            setTimeout(() => {
-                document.addEventListener('click', restartHandler);
-                document.addEventListener('keydown', restartHandler);
-            }, 500);
+            // Stop knop update (informeren dat het opnieuw start)
+            stopBtn.textContent = "Stoppen";
             
             playBeep();
+
+            // AUTOMATISCHE LOOP: Wacht 1.5 seconde en start dan opnieuw
+            restartTimeout = setTimeout(() => {
+                // Alleen herstarten als de gebruiker niet ondertussen op stop heeft gedrukt
+                if (!setupScreen.classList.contains('hidden')) return;
+                startLoop();
+            }, 1500);
         }
 
         function restartHandler(e) {
@@ -253,9 +254,10 @@
 
         // Terug naar het setup scherm (alleen handmatig via Stop knop tijdens run)
         function returnToSetup(e) {
-            if(e) e.stopPropagation(); // Voorkom dat dit als een 'klik ergens' wordt gezien
+            if(e) e.stopPropagation(); 
             
             clearInterval(countdown);
+            clearTimeout(restartTimeout); // Stop de auto-loop als die gepland staat
             isRunning = false;
             isPaused = false;
             
